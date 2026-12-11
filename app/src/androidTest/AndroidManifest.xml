@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider
+            android:name="cn.edu.szpu.istudy.pan.android.ZeroSizeDocumentProvider"
+            android:authorities="cn.edu.szpu.istudy.pan.android.test.zero-size"
+            android:exported="true" />
+    </application>
+</manifest>

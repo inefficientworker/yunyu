@@ -1,0 +1,340 @@
+package cn.edu.szpu.istudy.pan.android
+
+import android.content.res.Configuration
+import android.os.LocaleList
+import android.text.format.Formatter
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.Density
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class DriveTest {
+    @get:Rule
+    val compose = createComposeRule()
+    private val context
+        get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    private fun localized(tag: String) =
+        context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply {
+                setLocales(LocaleList.forLanguageTags(tag))
+            }
+        )
+
+    @Test
+    fun sessionPreservesLargeIdentifiers() {
+        val original = Session("410033869", "1321490547907362816", "enc", "token", "1860", "cx")
+        assertEquals(original, Session.parse(JSONObject(original.json().toString())))
+    }
+
+    @Test
+    fun onlyOfficialHttpsPagesAreAllowed() {
+        assertTrue(trustedUrl("https://pan.istudy.szpu.edu.cn/preview/file"))
+        assertTrue(trustedUrl("https://captcha.chaoxing.com/captcha"))
+        assertFalse(trustedUrl("https://chaoxing.com.evil.example/"))
+        assertFalse(trustedUrl("http://pan.istudy.szpu.edu.cn/"))
+        assertFalse(trustedUrl("file:///etc/passwd"))
+    }
+
+    @Test
+    fun welcomeLoginIsActionable() {
+        var clicked = false
+        compose.setContent {
+            PanTheme {
+                Welcome {
+                    clicked = true
+                }
+            }
+        }
+        compose.onNodeWithText(context.getString(R.string.login)).performScrollTo().performClick()
+        assertTrue(clicked)
+    }
+
+    @Test
+    fun fileRowsDistinguishOpenAndMenu() {
+        var opened = false
+        var menu = false
+        val file = CloudFile(
+            "1321490547907362816",
+            "encrypted",
+            "410033869",
+            "课程资料.pdf",
+            false,
+            2048,
+            0,
+            true,
+            "",
+        )
+        compose.setContent {
+            PanTheme {
+                FileRow(file, { opened = true }, { menu = true })
+            }
+        }
+        compose.onNodeWithText("课程资料.pdf").performClick()
+        assertTrue(opened)
+        compose
+            .onNodeWithContentDescription(context.getString(R.string.file_more, "课程资料.pdf"))
+            .performClick()
+        assertTrue(menu)
+        compose.onNodeWithText(Formatter.formatShortFileSize(context, 2048)).assertExists()
+        compose.onNodeWithContentDescription(context.getString(R.string.pinned)).assertExists()
+    }
+
+    @Test
+    fun welcomeLoginRemainsReachableWithLargeTextInDarkTheme() {
+        var clicked = false
+        compose.setContent {
+            PanTheme(darkTheme = true) {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                    Surface {
+                        Welcome {
+                            clicked = true
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText(context.getString(R.string.login)).performScrollTo().performClick()
+        assertTrue(clicked)
+    }
+
+    @Test
+    fun sheetActionsRespectBusyState() {
+        var clicked = false
+        compose.setContent {
+            PanTheme {
+                DriveActionSheet(context.getString(R.string.add_title), {}) {
+                    SheetAction(
+                        context.getString(R.string.upload_file),
+                        { clicked = true },
+                        enabled = false,
+                        icon = R.drawable.ic_upload,
+                    )
+                    SheetAction(
+                        context.getString(R.string.new_folder),
+                        { clicked = true },
+                        icon = R.drawable.ic_create_new_folder,
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText(context.getString(R.string.upload_file)).assertIsNotEnabled()
+        compose.onNodeWithText(context.getString(R.string.new_folder)).performClick()
+        assertTrue(clicked)
+    }
+
+    @Test
+    fun fileBrowserActionsRemainAccessibleWithLargeText() {
+        var opened = false
+        var sorted = false
+        var filter = ""
+        val state = mutableStateOf(
+            FileBrowserState(
+                files = listOf(
+                    CloudFile(
+                        id = "1",
+                        encryptedId = "",
+                        puid = "",
+                        name = "Course notes.pdf",
+                        folder = false,
+                        size = 2048,
+                        modified = 0,
+                        pinned = false,
+                        preview = ""
+                    )
+                ),
+                total = 1,
+            )
+        )
+        compose.setContent {
+            PanTheme {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                    Column {
+                        FileBrowserTopBar(
+                            state = state.value,
+                            color = MaterialTheme.colorScheme.surface,
+                            onBack = {},
+                            onSort = { sorted = true },
+                        )
+                        FileBrowser(
+                            state = state.value,
+                            onRefresh = {},
+                            onFilter = { filter = it },
+                            onLoadMore = {},
+                            onOpen = { opened = true },
+                            onMore = {},
+                        )
+                    }
+                }
+            }
+        }
+        compose.onNodeWithContentDescription(context.getString(R.string.sort)).performClick()
+        assertFalse(sorted)
+        compose
+            .onNodeWithText(context.getString(R.string.sort_by_size))
+            .performScrollTo()
+            .performClick()
+        assertTrue(sorted)
+        compose.onNodeWithText(context.getString(R.string.filter_documents)).performClick()
+        assertEquals("doc", filter)
+        compose.onNodeWithText("Course notes.pdf").performScrollTo().performClick()
+        assertTrue(opened)
+    }
+
+    @Test
+    fun sortingMenuKeepsFieldAndDirectionIndependent() {
+        val state = mutableStateOf(FileBrowserState())
+        var changes = 0
+        compose.setContent {
+            PanTheme {
+                Surface {
+                    FileBrowserTopBar(
+                        state = state.value,
+                        color = MaterialTheme.colorScheme.surface,
+                        onBack = {},
+                        onSort = {
+                            state.value = state.value.copy(sort = it)
+                            changes++
+                        },
+                    )
+                }
+            }
+        }
+        fun openMenu() {
+            compose.onNodeWithContentDescription(context.getString(R.string.sort)).performClick()
+        }
+        openMenu()
+        assertEquals(0, changes)
+        compose.onNodeWithText(context.getString(R.string.sort_default)).assertIsSelected()
+        compose.onNodeWithText(context.getString(R.string.sort_descending)).assertIsSelected()
+        compose.onNodeWithText(context.getString(R.string.sort_ascending)).performClick()
+        assertEquals(FileSort(ascending = true), state.value.sort)
+        openMenu()
+        compose.onNodeWithText(context.getString(R.string.sort_descending)).performClick()
+        assertEquals(FileSort(), state.value.sort)
+        for (field in FileSortField.entries) {
+            openMenu()
+            compose.onNodeWithText(context.getString(field.label)).performClick()
+            assertEquals(FileSort(field, ascending = false), state.value.sort)
+            openMenu()
+            compose.onNodeWithText(context.getString(field.label)).assertIsSelected()
+            compose.onNodeWithText(context.getString(R.string.sort_descending)).assertIsSelected()
+            compose.onNodeWithText(context.getString(R.string.sort_ascending)).performClick()
+            assertEquals(FileSort(field, ascending = true), state.value.sort)
+            openMenu()
+            compose.onNodeWithText(context.getString(R.string.sort_descending)).performClick()
+        }
+    }
+
+    @Test
+    fun pullToRefreshWorksWithFilesAndEmptyListsAndIgnoresPullsWhileLoading() {
+        var refreshes = 0
+        val state = mutableStateOf(
+            FileBrowserState(
+                files = listOf(
+                    CloudFile(
+                        id = "1",
+                        encryptedId = "",
+                        puid = "",
+                        name = "Notes.pdf",
+                        folder = false,
+                        size = 2048,
+                        modified = 0,
+                        pinned = false,
+                        preview = ""
+                    )
+                ),
+                total = 1,
+            )
+        )
+        compose.setContent {
+            PanTheme {
+                Surface {
+                    FileBrowser(
+                        state = state.value,
+                        onRefresh = {
+                            refreshes++
+                            state.value = state.value.copy(loading = true)
+                        },
+                        onFilter = {},
+                        onLoadMore = {},
+                        onOpen = {},
+                        onMore = {},
+                    )
+                }
+            }
+        }
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performTouchInput { swipeDown() }
+        compose.runOnIdle { assertEquals(1, refreshes) }
+        list.performTouchInput { swipeDown() }
+        compose.runOnIdle {
+            assertEquals(1, refreshes)
+            state.value = FileBrowserState()
+        }
+        list.performTouchInput { swipeDown() }
+        compose.runOnIdle { assertEquals(2, refreshes) }
+    }
+
+    @Test
+    fun englishPluralsHandleZeroOneAndMany() {
+        val resources = localized("en").resources
+        assertEquals("0 items", resources.getQuantityString(R.plurals.item_count, 0, 0))
+        assertEquals("1 item", resources.getQuantityString(R.plurals.item_count, 1, 1))
+        assertEquals("2 items", resources.getQuantityString(R.plurals.item_count, 2, 2))
+        assertEquals(
+            "Valid for 1 day",
+            resources.getQuantityString(R.plurals.share_valid_days, 1, 1),
+        )
+        assertEquals(
+            "Valid for 7 days",
+            resources.getQuantityString(R.plurals.share_valid_days, 7, 7),
+        )
+    }
+
+    @Test
+    fun chineseScriptsResolveForTaiwanAndHongKong() {
+        assertEquals("全部文件", localized("zh-CN").getString(R.string.all_files))
+        for (tag in listOf("zh-TW", "zh-HK", "zh-Hant")) {
+            val resources = localized(tag).resources
+            assertEquals("全部檔案", resources.getString(R.string.all_files))
+            assertEquals("14 項", resources.getQuantityString(R.plurals.item_count, 14, 14))
+            assertEquals("有效期限為 7 天", resources.getQuantityString(R.plurals.share_valid_days, 7, 7))
+        }
+    }
+
+    @Test
+    fun pendingMessagesResolveInTheCurrentLocale() {
+        val pending = uiText(R.string.transfer_failed, uiText(R.string.error_upload_empty))
+        assertEquals("Failed: Cannot upload an empty file", pending.resolve(localized("en")))
+        assertEquals("失败：无法上传空文件", pending.resolve(localized("zh-CN")))
+        assertEquals("失敗：無法上傳空檔案", pending.resolve(localized("zh-TW")))
+        val filename = UiText.Literal("我的 file.pdf")
+        assertEquals("我的 file.pdf", filename.resolve(localized("en")))
+    }
+}
