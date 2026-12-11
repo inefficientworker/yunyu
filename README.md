@@ -44,3 +44,11 @@ adb shell am instrument -w cn.edu.szpu.istudy.pan.android.test/androidx.test.run
 ./gradlew assembleRelease
 ```
 
+## 法律信息
+
+本项目代码基于 [Apache 2.0](LICENSE) 开源。
+
+本项目与 超星集团 以及 深圳职业技术大学 没有任何关系。API 基于网页分析得出。如侵犯您的权益，请联系删除。
+
+用户使用本项目使用网盘进行的任何操作（包括但不限于：上传、分享文件）均为用户自身行为，与本项目无关。
+
