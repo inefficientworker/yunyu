@@ -8,11 +8,11 @@ import androidx.compose.runtime.setValue
 /** Tracks multi-selection state for the file browser. */
 @Stable
 class FileSelection {
-    var selectedIds by mutableStateOf(emptySet<String>())
+    var active by mutableStateOf(false)
         private set
 
-    val active: Boolean
-        get() = selectedIds.isNotEmpty()
+    var selectedIds by mutableStateOf(emptySet<String>())
+        private set
 
     val count: Int
         get() = selectedIds.size
@@ -20,10 +20,12 @@ class FileSelection {
     operator fun contains(id: String): Boolean = id in selectedIds
 
     fun select(id: String) {
+        active = true
         selectedIds = selectedIds + id
     }
 
     fun toggle(id: String) {
+        active = true
         selectedIds = if (id in selectedIds) {
             selectedIds - id
         } else {
@@ -36,6 +38,7 @@ class FileSelection {
 
     fun toggleSelectAll(files: List<CloudFile>) {
         if (files.isEmpty()) return
+        active = true
         selectedIds = if (isAllSelected(files)) {
             emptySet()
         } else {
@@ -56,6 +59,7 @@ class FileSelection {
     }
 
     fun clear() {
+        active = false
         if (selectedIds.isNotEmpty()) {
             selectedIds = emptySet()
         }

@@ -357,6 +357,7 @@ class DriveTest {
                     files = files,
                     total = files.size,
                     selectedIds = selection.selectedIds,
+                    selectionMode = selection.active,
                 )
                 Column {
                     FileBrowserTopBar(
@@ -409,6 +410,16 @@ class DriveTest {
         compose.onNodeWithContentDescription(context.getString(R.string.more_actions)).performClick()
         compose.onNodeWithText(context.getString(R.string.delete)).performClick()
         assertTrue(deleted)
+
+        compose.onNodeWithContentDescription(context.getString(R.string.deselect_all)).performClick()
+        assertTrue(selection.active)
+        compose.onNodeWithText(
+            context.resources.getQuantityString(R.plurals.selected_file_count, 0, 0)
+        ).assertExists()
+        compose.onNodeWithContentDescription(context.getString(R.string.download_file))
+            .assertIsNotEnabled()
+        compose.onNodeWithContentDescription(context.getString(R.string.more_actions))
+            .assertIsNotEnabled()
 
         compose.onNodeWithContentDescription(context.getString(R.string.exit_selection)).performClick()
         assertFalse(selection.active)

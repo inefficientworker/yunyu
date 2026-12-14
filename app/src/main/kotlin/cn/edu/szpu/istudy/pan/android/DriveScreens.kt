@@ -89,10 +89,8 @@ data class FileBrowserState(
     val loading: Boolean = false,
     val loadingMore: Boolean = false,
     val selectedIds: Set<String> = emptySet(),
+    val selectionMode: Boolean = selectedIds.isNotEmpty(),
 ) {
-    val selectionMode: Boolean
-        get() = selectedIds.isNotEmpty()
-
     val selectedCount: Int
         get() = selectedIds.size
 
@@ -136,21 +134,23 @@ fun FileBrowserTopBar(
                 )
             },
             actions = {
+                val hasSelection = state.selectedCount > 0
                 TooltipIconButton(
                     label = stringResource(
                         if (state.allSelected) R.string.deselect_all else R.string.select_all
                     ),
                     icon = if (state.allSelected) R.drawable.ic_deselect else R.drawable.ic_select_all,
                     onClick = onToggleSelectAll,
+                    enabled = state.files.isNotEmpty(),
                 )
                 TooltipIconButton(
                     label = stringResource(R.string.download_file),
                     icon = R.drawable.ic_file_download,
                     onClick = onDownloadSelected,
-                    enabled = !working,
+                    enabled = !working && hasSelection,
                 )
                 SelectionOverflowMenu(
-                    enabled = !working,
+                    enabled = !working && hasSelection,
                     onMove = onMoveSelected,
                     onShare = onShareSelected,
                     onDelete = onDeleteSelected,

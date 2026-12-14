@@ -10,7 +10,7 @@ class FileSelectionTest {
         CloudFile(id, "", "", "file-$id", folder, 0, 0, false, "")
 
     @Test
-    fun selectAndToggleTrackActiveStateAndExitWhenEmpty() {
+    fun selectAndToggleStayInSelectionModeWhenCountDropsToZero() {
         val selection = FileSelection()
         assertFalse(selection.active)
         assertEquals(0, selection.count)
@@ -30,12 +30,12 @@ class FileSelectionTest {
         assertTrue(selection.active)
 
         selection.toggle("2")
-        assertFalse(selection.active)
+        assertTrue(selection.active)
         assertEquals(0, selection.count)
     }
 
     @Test
-    fun toggleSelectAllSelectsLoadedFilesThenClears() {
+    fun toggleSelectAllSelectsLoadedFilesThenDeselectsWithoutExiting() {
         val files = listOf(file("1"), file("2"), file("3"))
         val selection = FileSelection()
 
@@ -48,7 +48,7 @@ class FileSelectionTest {
         assertEquals(files, selection.selectedFiles(files))
 
         selection.toggleSelectAll(files)
-        assertFalse(selection.active)
+        assertTrue(selection.active)
         assertEquals(0, selection.count)
     }
 

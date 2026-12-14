@@ -353,6 +353,7 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
         loading = vm.loading,
         loadingMore = vm.loadingMore,
         selectedIds = vm.selection.selectedIds,
+        selectionMode = vm.selection.active,
     )
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
