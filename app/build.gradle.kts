@@ -37,8 +37,8 @@ android {
         applicationId = "cn.edu.szpu.istudy.pan.android"
         minSdk = 24
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.2.2"
+        versionCode = 6
+        versionName = "1.2.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
