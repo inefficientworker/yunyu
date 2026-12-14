@@ -447,4 +447,54 @@ class DriveTest {
             .performClick()
         assertTrue(zipClicked)
     }
+
+    @Test
+    fun transferCompletionMessageLocalizesAndTruncatesLongNames() {
+        val longName = "2026年秋季学期移动应用开发课程设计实验报告最终版.docx"
+        val expectedTruncated = "2026年秋季学期移动应…验报告最终版.docx"
+        val uploadMsg = transferCompletionMessage(
+            Transfer(1L, UiText.Literal(longName), uiText(R.string.transfer_done), upload = true)
+        )
+        val downloadMsg = transferCompletionMessage(
+            Transfer(2L, UiText.Literal(longName), uiText(R.string.transfer_done), upload = false)
+        )
+
+        val en = localized("en")
+        assertEquals("Uploaded “$expectedTruncated”", uploadMsg.resolve(en))
+        assertEquals("Downloaded “$expectedTruncated”", downloadMsg.resolve(en))
+
+        val zhHans = localized("zh-Hans")
+        assertEquals("已上传「$expectedTruncated」", uploadMsg.resolve(zhHans))
+        assertEquals("已下载「$expectedTruncated」", downloadMsg.resolve(zhHans))
+
+        val zhHant = localized("zh-Hant")
+        assertEquals("已上傳「$expectedTruncated」", uploadMsg.resolve(zhHant))
+        assertEquals("已下載「$expectedTruncated」", downloadMsg.resolve(zhHant))
+    }
+
+    @Test
+    fun exitTransfersDialogConfirmsBackgroundExitAndSupportsCancel() {
+        var confirmed = 0
+        var dismissed = 0
+        compose.setContent {
+            PanTheme {
+                ExitTransfersDialog(
+                    activeTransferCount = 2,
+                    onConfirmExit = { confirmed++ },
+                    onDismiss = { dismissed++ },
+                )
+            }
+        }
+        compose.onNodeWithText(context.getString(R.string.exit_transfers_title)).assertExists()
+        compose.onNodeWithText(
+            context.resources.getQuantityString(R.plurals.exit_transfers_message, 2, 2)
+        ).assertExists()
+
+        compose.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        assertEquals(1, dismissed)
+        assertEquals(0, confirmed)
+
+        compose.onNodeWithText(context.getString(R.string.exit_app)).performClick()
+        assertEquals(1, confirmed)
+    }
 }

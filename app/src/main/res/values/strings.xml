@@ -83,7 +83,8 @@
     <string name="file_metadata">%1$s · %2$s</string>
     <string name="transfer_running">Transferring</string>
     <string name="transfer_done">Completed</string>
-    <string name="transfer_complete">Transfer complete</string>
+    <string name="upload_complete">Uploaded “%1$s”</string>
+    <string name="download_complete">Downloaded “%1$s”</string>
     <string name="transfer_failed">Failed: %1$s</string>
     <string name="share_with_code">%1$s\nAccess code: %2$s</string>
     <string name="error_operation">Operation failed. Please try again.</string>
@@ -174,4 +175,10 @@
     </plurals>
     <string name="error_download_folder_subfolders">Folder “%1$s” contains subfolders and cannot be downloaded as ZIP</string>
     <string name="error_download_batch">Could not start batch download. Please try again.</string>
+    <string name="exit_transfers_title">Transfers in progress</string>
+    <plurals name="exit_transfers_message">
+        <item quantity="one">%1$d transfer is still unfinished. Exiting will continue it in the background.</item>
+        <item quantity="other">%1$d transfers are still unfinished. Exiting will continue them in the background.</item>
+    </plurals>
+    <string name="exit_app">Exit</string>
 </resources>

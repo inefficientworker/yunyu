@@ -118,7 +118,7 @@ class TransferQueueTest {
         }
         try {
             compose.runOnIdle {
-                queue = TransferQueue(scope, { completed++ }, { failures.add(it) })
+                queue = TransferQueue(scope, { _ -> completed++ }, { failures.add(it) })
                 repeat(5) {
                     enqueue("$direction-$it")
                 }

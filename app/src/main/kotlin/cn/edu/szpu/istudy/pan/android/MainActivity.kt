@@ -1,5 +1,8 @@
 package cn.edu.szpu.istudy.pan.android
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Bundle
 import android.webkit.CookieManager
@@ -112,9 +115,21 @@ fun fileIconResource(f: CloudFile): Int =
         else -> R.drawable.ic_draft
     }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
-fun DriveApp(vm: DriveViewModel = viewModel()) {
+fun DriveApp(
+    vm: DriveViewModel = viewModel(),
+    onMoveToBackground: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
+    val moveToBackground: () -> Unit = onMoveToBackground ?: {
+        context.findActivity()?.moveTaskToBack(true)
+    }
     val shareChooserTitle = stringResource(R.string.share_chooser)
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var web by rememberSaveable { mutableStateOf<String?>(null) }
@@ -266,16 +281,27 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
             web = null
         }
     }
-    BackHandler(
-        webAddress != null ||
-            (vm.loggedIn && tab == 0 && (vm.selection.active || vm.folders.size > 1))
-    ) {
-        if (webAddress != null) {
-            closeWeb()
-        } else if (vm.selection.active) {
-            vm.selection.clear()
-        } else {
-            vm.back()
+    val activeTransferCount = vm.activeTransferCount
+    LaunchedEffect(activeTransferCount, dialog) {
+        if (dialog == DriveDialog.EXIT_TRANSFERS && activeTransferCount == 0) {
+            dialog = null
+        }
+    }
+    val backAction = resolveDriveBackAction(
+        webOpen = webAddress != null,
+        loggedIn = vm.loggedIn,
+        tab = tab,
+        selectionActive = vm.selection.active,
+        canGoFolderBack = vm.folders.size > 1,
+        activeTransferCount = activeTransferCount,
+    )
+    BackHandler(backAction != DriveBackAction.SYSTEM_BACK) {
+        when (backAction) {
+            DriveBackAction.CLOSE_WEB -> closeWeb()
+            DriveBackAction.CLEAR_SELECTION -> vm.selection.clear()
+            DriveBackAction.FOLDER_BACK -> vm.back()
+            DriveBackAction.CONFIRM_EXIT_TRANSFERS -> dialog = DriveDialog.EXIT_TRANSFERS
+            DriveBackAction.SYSTEM_BACK -> Unit
         }
     }
     if (webAddress != null) {
@@ -872,7 +898,71 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
                     }
                 },
             )
+
+        DriveDialog.EXIT_TRANSFERS ->
+            ExitTransfersDialog(
+                activeTransferCount = activeTransferCount,
+                onConfirmExit = {
+                    dismiss()
+                    moveToBackground()
+                },
+                onDismiss = ::dismiss,
+            )
     }
+}
+
+internal enum class DriveBackAction {
+    CLOSE_WEB,
+    CLEAR_SELECTION,
+    FOLDER_BACK,
+    CONFIRM_EXIT_TRANSFERS,
+    SYSTEM_BACK,
+}
+
+internal fun resolveDriveBackAction(
+    webOpen: Boolean,
+    loggedIn: Boolean,
+    tab: Int,
+    selectionActive: Boolean,
+    canGoFolderBack: Boolean,
+    activeTransferCount: Int,
+): DriveBackAction = when {
+    webOpen -> DriveBackAction.CLOSE_WEB
+    loggedIn && tab == 0 && selectionActive -> DriveBackAction.CLEAR_SELECTION
+    loggedIn && tab == 0 && canGoFolderBack -> DriveBackAction.FOLDER_BACK
+    activeTransferCount > 0 -> DriveBackAction.CONFIRM_EXIT_TRANSFERS
+    else -> DriveBackAction.SYSTEM_BACK
+}
+
+@Composable
+internal fun ExitTransfersDialog(
+    activeTransferCount: Int,
+    onConfirmExit: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.exit_transfers_title)) },
+        text = {
+            Text(
+                pluralStringResource(
+                    R.plurals.exit_transfers_message,
+                    activeTransferCount,
+                    activeTransferCount,
+                )
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirmExit) {
+                Text(stringResource(R.string.exit_app))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
 }
 
 @Composable

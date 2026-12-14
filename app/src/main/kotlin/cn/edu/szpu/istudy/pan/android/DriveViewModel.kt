@@ -70,14 +70,17 @@ class DriveViewModel(app: Application) : AndroidViewModel(app) {
 
     private val transferQueue = TransferQueue(
         viewModelScope,
-        onComplete = {
-            message = uiText(R.string.transfer_complete)
+        onComplete = { transfer ->
+            message = transferCompletionMessage(transfer)
             reload()
         },
         onFailure = ::failure,
     )
     val transfers
         get() = transferQueue.transfers
+
+    val activeTransferCount
+        get() = transfers.count { it.cancellable }
 
     val parent
         get() = folders.last().id
@@ -381,3 +384,8 @@ class DriveViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 }
+
+internal fun transferCompletionMessage(transfer: Transfer): UiText = uiText(
+    if (transfer.upload) R.string.upload_complete else R.string.download_complete,
+    UiText.TruncatedFileName(transfer.name),
+)

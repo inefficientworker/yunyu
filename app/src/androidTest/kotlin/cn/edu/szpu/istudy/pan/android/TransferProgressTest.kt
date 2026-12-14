@@ -179,7 +179,7 @@ class TransferProgressTest {
         try {
             repository.save(Session("test", "root", "", "", "", ""))
             compose.runOnIdle {
-                queue = TransferQueue(scope, { completed++ }, { failures.add(it) })
+                queue = TransferQueue(scope, { _ -> completed++ }, { failures.add(it) })
                 for (source in listOf("regular", "pipe", "empty", "slow")) {
                     queue.add(UiText.Literal(source), true) { progress ->
                         repository.upload(

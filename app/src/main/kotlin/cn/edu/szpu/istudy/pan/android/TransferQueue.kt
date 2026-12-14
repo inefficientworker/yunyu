@@ -26,6 +26,7 @@ data class Transfer(
     val cancellable: Boolean = false,
     val running: Boolean = false,
     val progress: StateFlow<TransferProgress> = MutableStateFlow(TransferProgress()),
+    val upload: Boolean = false,
 )
 
 /**
@@ -35,7 +36,7 @@ data class Transfer(
  */
 class TransferQueue(
     private val scope: CoroutineScope,
-    private val onComplete: () -> Unit,
+    private val onComplete: (Transfer) -> Unit,
     private val onFailure: (Exception) -> Unit,
 ) {
     val transfers = mutableStateListOf<Transfer>()
@@ -59,6 +60,7 @@ class TransferQueue(
                 uiText(R.string.transfer_queued),
                 cancellable = true,
                 progress = progress,
+                upload = upload,
             )
         )
         val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -70,8 +72,10 @@ class TransferQueue(
                         action { bytes, total -> progress.value = TransferProgress(bytes, total) }
                     }
                     ensureActive()
-                    update(id, uiText(R.string.transfer_done))
-                    onComplete()
+                    val completed = update(id, uiText(R.string.transfer_done))
+                    if (completed != null) {
+                        onComplete(completed)
+                    }
                 } catch (e: CancellationException) {
                     update(id, uiText(R.string.transfer_cancelled))
                     throw e
@@ -112,9 +116,11 @@ class TransferQueue(
         transfers.clear()
     }
 
-    private fun update(id: Long, status: UiText, cancellable: Boolean = false) {
+    private fun update(id: Long, status: UiText, cancellable: Boolean = false): Transfer? {
         val index = transfers.indexOfFirst { it.id == id }
-        if (index >= 0)
-            transfers[index] = transfers[index].copy(status = status, cancellable = cancellable, running = cancellable)
+        if (index < 0) return null
+        return transfers[index].copy(status = status, cancellable = cancellable, running = cancellable).also {
+            transfers[index] = it
+        }
     }
 }

@@ -83,7 +83,8 @@
     <string name="file_metadata">%1$s · %2$s</string>
     <string name="transfer_running">传输中</string>
     <string name="transfer_done">已完成</string>
-    <string name="transfer_complete">传输完成</string>
+    <string name="upload_complete">已上传「%1$s」</string>
+    <string name="download_complete">已下载「%1$s」</string>
     <string name="transfer_failed">失败：%1$s</string>
     <string name="share_with_code">%1$s\n提取码：%2$s</string>
     <string name="error_operation">操作失败，请重试</string>
@@ -165,4 +166,9 @@
     </plurals>
     <string name="error_download_folder_subfolders">文件夹「%1$s」包含子目录，暂不支持打包下载</string>
     <string name="error_download_batch">无法创建批量下载任务，请重试</string>
+    <string name="exit_transfers_title">还有传输任务</string>
+    <plurals name="exit_transfers_message">
+        <item quantity="other">当前有 %1$d 个传输任务尚未完成，退出后将在后台继续。</item>
+    </plurals>
+    <string name="exit_app">退出</string>
 </resources>
