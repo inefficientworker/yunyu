@@ -83,6 +83,7 @@ enum class DriveDialog(@param:StringRes @get:StringRes val title: Int) {
     SHARE_UPLOAD(R.string.upload_to_title),
     SHARE(R.string.create_share),
     DELETE(R.string.delete_title),
+    BATCH_DOWNLOAD(R.string.batch_download_title),
     LOGOUT(R.string.logout_title),
 }
 

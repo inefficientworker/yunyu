@@ -136,4 +136,33 @@
     <plurals name="share_upload_queued">
         <item quantity="other">已将 %1$d 个文件加入上传队列</item>
     </plurals>
+    <plurals name="selected_file_count">
+        <item quantity="other">已选择 %1$d 个文件</item>
+    </plurals>
+    <string name="multi_select">多选</string>
+    <string name="exit_selection">退出多选</string>
+    <string name="select_all">全选</string>
+    <string name="deselect_all">取消全选</string>
+    <string name="more_actions">更多操作</string>
+    <string name="batch_download_title">选择下载方式</string>
+    <string name="batch_download_zip">打包下载（ZIP）</string>
+    <string name="batch_download_zip_detail">将所选内容打包为一个压缩包保存</string>
+    <string name="batch_download_individual">逐个下载到文件夹</string>
+    <string name="batch_download_individual_detail">选择一个本地文件夹，分别下载原文件</string>
+    <plurals name="batch_download_individual_skip_folders">
+        <item quantity="other">选择一个本地文件夹，分别下载原文件（将跳过 %1$d 个文件夹）</item>
+    </plurals>
+    <string name="batch_download_individual_no_files">所选项目均为文件夹，仅支持打包下载</string>
+    <string name="batch_download_zip_queued">已将打包下载加入传输队列</string>
+    <plurals name="batch_download_queued">
+        <item quantity="other">已将 %1$d 个文件加入下载队列</item>
+    </plurals>
+    <plurals name="batch_download_queued_skipped_folders">
+        <item quantity="other">已将 %1$d 个文件加入下载队列（已跳过 %2$d 个文件夹）</item>
+    </plurals>
+    <plurals name="delete_batch_message">
+        <item quantity="other">将选中的 %1$d 个文件移入服务器回收站。</item>
+    </plurals>
+    <string name="error_download_folder_subfolders">文件夹「%1$s」包含子目录，暂不支持打包下载</string>
+    <string name="error_download_batch">无法创建批量下载任务，请重试</string>
 </resources>

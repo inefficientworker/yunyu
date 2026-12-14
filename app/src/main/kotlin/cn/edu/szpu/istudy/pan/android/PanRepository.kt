@@ -4,6 +4,7 @@ package cn.edu.szpu.istudy.pan.android
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.webkit.CookieManager
 import androidx.core.content.edit
@@ -246,15 +247,20 @@ class PanRepository(private val context: Context, private val client: OkHttpClie
         mapOf("resid" to f.id, "encryptedId" to f.encryptedId, "puid" to f.puid, "name" to name),
     )
 
-    suspend fun delete(f: CloudFile) = post(
-        "/opt/delres",
-        mapOf(
-            "resids" to f.id,
-            "puids" to f.puid,
-            "encryptedids" to f.encryptedId,
-            "resourcetype" to "0",
-        ),
-    )
+    suspend fun delete(f: CloudFile) = delete(listOf(f))
+
+    suspend fun delete(files: List<CloudFile>) {
+        if (files.isEmpty()) return
+        post(
+            "/opt/delres",
+            mapOf(
+                "resids" to files.joinToString(",") { it.id },
+                "puids" to files.joinToString(",") { it.puid },
+                "encryptedids" to files.joinToString(",") { it.encryptedId },
+                "resourcetype" to "0",
+            ),
+        )
+    }
 
     suspend fun pin(parent: String, f: CloudFile) = post(
         (if (f.pinned) "/opt/cancalTop" else "/opt/setupTop") +
@@ -262,16 +268,26 @@ class PanRepository(private val context: Context, private val client: OkHttpClie
         emptyMap(),
     )
 
-    suspend fun move(f: CloudFile, destination: String) = post(
-        "/opt/moveres",
-        mapOf("resids" to f.id, "folderid" to "${destination}_${session!!.puid}"),
-    )
+    suspend fun move(f: CloudFile, destination: String) = move(listOf(f), destination)
 
-    suspend fun share(f: CloudFile, password: Boolean): String {
+    suspend fun move(files: List<CloudFile>, destination: String) {
+        if (files.isEmpty()) return
+        post(
+            "/opt/moveres",
+            mapOf(
+                "resids" to files.joinToString(",") { it.id },
+                "folderid" to "${destination}_${session!!.puid}",
+            ),
+        )
+    }
+
+    suspend fun share(f: CloudFile, password: Boolean): String = share(listOf(f), password)
+
+    suspend fun share(files: List<CloudFile>, password: Boolean): String {
         val j = post(
             "/share/create",
             mapOf(
-                "resids" to f.id,
+                "resids" to files.joinToString(",") { it.id },
                 "type" to if (password) "SHARE_WITH_PASSWORD" else "SHARE_NORMAL",
                 "vt" to "VT_ONE_WEEK",
             ),
@@ -411,6 +427,73 @@ class PanRepository(private val context: Context, private val client: OkHttpClie
             }
         }
 
+    suspend fun ensureFoldersPackable(files: List<CloudFile>) = withContext(Dispatchers.IO) {
+        files.filter { it.folder }.forEach { folder ->
+            val request = Request.Builder()
+                .url(
+                    url(
+                        "/opt/getSubFoldCount",
+                        mapOf(
+                            "puid" to folder.puid,
+                            "fileInfoId" to folder.id,
+                            "encryptedId" to folder.encryptedId,
+                        ),
+                    )
+                )
+                .header("Referer", "$PAN/")
+                .build()
+            val j = client.newCall(request).awaitRawJson()
+            if (!j.optBoolean("result", false)) {
+                throw UiException(uiText(R.string.error_download_folder_subfolders, folder.name))
+            }
+        }
+    }
+
+    suspend fun downloadBatch(
+        files: List<CloudFile>,
+        destination: Uri,
+        progress: ProgressCallback = { _, _ -> },
+    ) = withContext(Dispatchers.IO) {
+        if (files.isEmpty()) return@withContext
+        val resids = files.joinToString(",") { it.id }
+        val puids = files.joinToString(",") { it.puid }
+        val md5Enc = post(
+            "/pcsharepan/getMd5Enc",
+            mapOf("resids" to resids, "puids" to puids),
+        ).optString("Md5Enc")
+        ensure(md5Enc.isNotBlank(), R.string.error_download_batch)
+        val request = Request.Builder()
+            .url(url("/opt/batchdownload_$md5Enc"))
+            .header("Referer", "$PAN/")
+            .post(
+                FormBody.Builder()
+                    .add("resids", resids)
+                    .add("puids", puids)
+                    .add("p_auth_token", "")
+                    .add("auditRecordIdEnc", "")
+                    .build()
+            )
+            .build()
+        client.newCall(request).withCancellableResponse { r ->
+            r.checkSession()
+            ensure(r.isSuccessful, R.string.error_download_http, r.code)
+            r.body.byteStream().use {
+                saveDownload(it, destination, r.body.contentLength(), progress)
+            }
+        }
+    }
+
+    suspend fun createFileInTree(treeUri: Uri, fileName: String): Uri = withContext(Dispatchers.IO) {
+        val docId = DocumentsContract.getTreeDocumentId(treeUri)
+        val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+        DocumentsContract.createDocument(
+            context.contentResolver,
+            parentUri,
+            "application/octet-stream",
+            fileName,
+        ) ?: throw UiException(uiText(R.string.error_save_file))
+    }
+
     internal suspend fun saveDownload(
         source: InputStream,
         destination: Uri,
@@ -435,36 +518,41 @@ class PanRepository(private val context: Context, private val client: OkHttpClie
 }
 
 /** Cancelling a listing also cancels its HTTP call, including a body still being read. */
-internal suspend fun Call.awaitJson(): JSONObject = suspendCancellableCoroutine { continuation ->
-    continuation.invokeOnCancellation { cancel() }
-    enqueue(
-        object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                continuation.resumeWith(Result.failure(e))
-            }
+internal suspend fun Call.awaitJson(): JSONObject = awaitJson(checkResult = true)
 
-            override fun onResponse(call: Call, response: Response) {
-                response.use {
-                    if (!continuation.isActive) return
-                    continuation.resumeWith(runCatching { parseResponse(response) })
+internal suspend fun Call.awaitRawJson(): JSONObject = awaitJson(checkResult = false)
+
+private suspend fun Call.awaitJson(checkResult: Boolean): JSONObject =
+    suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        enqueue(
+            object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWith(Result.failure(e))
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    response.use {
+                        if (!continuation.isActive) return
+                        continuation.resumeWith(runCatching { parseResponse(response, checkResult) })
+                    }
                 }
             }
-        }
-    )
-}
+        )
+    }
 
-private fun parseResponse(response: Response): JSONObject {
+private fun parseResponse(response: Response, checkResult: Boolean = true): JSONObject {
     response.checkSession()
     if (!response.isSuccessful) throw UiException(uiText(R.string.error_http, response.code))
     val body = response.body.string()
     if (!body.trimStart().startsWith("{")) throw UiException(uiText(R.string.error_response))
     val j = JSONObject(body)
+    if (j.optString("msg").contains("登录")) throw SessionExpired()
     if (
-        (j.has("success") && !j.optBoolean("success")) ||
-        (j.has("result") && !j.optBoolean("result"))
+        checkResult &&
+        ((j.has("success") && !j.optBoolean("success")) ||
+            (j.has("result") && !j.optBoolean("result")))
     ) {
-        // Match the upstream protocol message, independent of the display locale.
-        if (j.optString("msg").contains("登录")) throw SessionExpired()
         throw UiException(
             j.optString("msg").takeIf { it.isNotBlank() }?.let(UiText::Literal)
                 ?: uiText(R.string.error_rejected)

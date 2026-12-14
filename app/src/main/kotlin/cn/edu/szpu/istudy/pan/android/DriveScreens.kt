@@ -88,7 +88,17 @@ data class FileBrowserState(
     val total: Int = 0,
     val loading: Boolean = false,
     val loadingMore: Boolean = false,
-)
+    val selectedIds: Set<String> = emptySet(),
+) {
+    val selectionMode: Boolean
+        get() = selectedIds.isNotEmpty()
+
+    val selectedCount: Int
+        get() = selectedIds.size
+
+    val allSelected: Boolean
+        get() = files.isNotEmpty() && files.all { it.id in selectedIds }
+}
 
 @Composable
 fun FileBrowserTopBar(
@@ -96,7 +106,59 @@ fun FileBrowserTopBar(
     color: Color,
     onBack: () -> Unit,
     onSort: (FileSort) -> Unit,
+    onClearSelection: () -> Unit = {},
+    onToggleSelectAll: () -> Unit = {},
+    onDownloadSelected: () -> Unit = {},
+    onMoveSelected: () -> Unit = {},
+    onShareSelected: () -> Unit = {},
+    onDeleteSelected: () -> Unit = {},
+    working: Boolean = false,
 ) {
+    if (state.selectionMode) {
+        DriveTopBar(
+            color = color,
+            title = {
+                Text(
+                    pluralStringResource(
+                        R.plurals.selected_file_count,
+                        state.selectedCount,
+                        state.selectedCount,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            navigationIcon = {
+                TooltipIconButton(
+                    label = stringResource(R.string.exit_selection),
+                    icon = R.drawable.ic_close,
+                    onClick = onClearSelection,
+                )
+            },
+            actions = {
+                TooltipIconButton(
+                    label = stringResource(
+                        if (state.allSelected) R.string.deselect_all else R.string.select_all
+                    ),
+                    icon = if (state.allSelected) R.drawable.ic_deselect else R.drawable.ic_select_all,
+                    onClick = onToggleSelectAll,
+                )
+                TooltipIconButton(
+                    label = stringResource(R.string.download_file),
+                    icon = R.drawable.ic_file_download,
+                    onClick = onDownloadSelected,
+                    enabled = !working,
+                )
+                SelectionOverflowMenu(
+                    enabled = !working,
+                    onMove = onMoveSelected,
+                    onShare = onShareSelected,
+                    onDelete = onDeleteSelected,
+                )
+            },
+        )
+        return
+    }
     DriveTopBar(
         color = color,
         title = {
@@ -124,6 +186,69 @@ fun FileBrowserTopBar(
         },
         actions = { FileSortMenu(state.sort, onSort) },
     )
+}
+
+@Composable
+private fun SelectionOverflowMenu(
+    enabled: Boolean,
+    onMove: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Box {
+        TooltipIconButton(
+            label = stringResource(R.string.more_actions),
+            icon = R.drawable.ic_more_vert,
+            onClick = { expanded = true },
+            enabled = enabled,
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.move_action)) },
+                leadingIcon = {
+                    Icon(ImageVector.vectorResource(R.drawable.ic_drive_file_move), null)
+                },
+                enabled = enabled,
+                onClick = {
+                    expanded = false
+                    onMove()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.create_share)) },
+                leadingIcon = {
+                    Icon(ImageVector.vectorResource(R.drawable.ic_share), null)
+                },
+                enabled = enabled,
+                onClick = {
+                    expanded = false
+                    onShare()
+                },
+            )
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(R.string.delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        ImageVector.vectorResource(R.drawable.ic_delete_outline),
+                        null,
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                },
+                enabled = enabled,
+                onClick = {
+                    expanded = false
+                    onDelete()
+                },
+            )
+        }
+    }
 }
 
 @Composable
@@ -178,6 +303,8 @@ fun FileBrowser(
     headerColor: Color = MaterialTheme.colorScheme.surface,
     working: Boolean = false,
     searchBar: @Composable () -> Unit = {},
+    onToggleSelect: (CloudFile) -> Unit = {},
+    onLongSelect: (CloudFile) -> Unit = {},
 ) {
     val pullState = rememberPullToRefreshState()
     val refreshing = state.loading && !state.loadingMore
@@ -238,13 +365,22 @@ fun FileBrowser(
                 itemsIndexed(state.files, key = { _, file -> file.id }) { index, file ->
                     FileRow(
                         file,
-                        onOpen = { onOpen(file) },
+                        onOpen = {
+                            if (state.selectionMode) {
+                                onToggleSelect(file)
+                            } else {
+                                onOpen(file)
+                            }
+                        },
                         onMore = { onMore(file) },
                         modifier = Modifier
                             .padding(horizontal = 20.dp)
                             .animateItem(),
                         index = index,
                         count = state.files.size,
+                        selectionMode = state.selectionMode,
+                        selected = file.id in state.selectedIds,
+                        onLongClick = { onLongSelect(file) },
                     )
                 }
                 if (state.loadingMore) {

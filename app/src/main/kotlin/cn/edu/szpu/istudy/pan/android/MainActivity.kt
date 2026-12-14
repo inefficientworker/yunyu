@@ -37,6 +37,7 @@ import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -118,9 +119,13 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var web by rememberSaveable { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<CloudFile?>(null) }
+    var actionTargets by remember { mutableStateOf<List<CloudFile>>(emptyList()) }
     var dialog by remember { mutableStateOf<DriveDialog?>(null) }
     var input by remember { mutableStateOf("") }
     var pendingDownload by remember { mutableStateOf<CloudFile?>(null) }
+    var pendingZipFiles by remember { mutableStateOf<List<CloudFile>>(emptyList()) }
+    var pendingZipName by remember { mutableStateOf("") }
+    var pendingTreeFiles by remember { mutableStateOf<List<CloudFile>>(emptyList()) }
     var destination by remember { mutableStateOf<Folder?>(null) }
     var moveFolders by remember { mutableStateOf(emptyList<CloudFile>()) }
     var movePath by remember { mutableStateOf(emptyList<Folder>()) }
@@ -163,6 +168,15 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
         }
     }
     LaunchedEffect(vm.parent) { filesScroll.scrollToItem(0) }
+    LaunchedEffect(tab) {
+        if (tab != 0) vm.selection.clear()
+    }
+    LaunchedEffect(vm.search.active) {
+        if (vm.search.active) vm.selection.clear()
+    }
+    LaunchedEffect(vm.files) {
+        vm.selection.retainAvailable(vm.files)
+    }
     fun openFile(file: CloudFile) {
         if (file.folder) {
             searchUi.text.clearText()
@@ -187,9 +201,32 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
         ) { uri ->
             val f = pendingDownload
             if (uri != null && f != null) {
+                vm.selection.clear()
                 vm.download(f, uri)
             }
             pendingDownload = null
+        }
+    val batchZipDownload =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/zip")
+        ) { uri ->
+            val files = pendingZipFiles
+            val name = pendingZipName
+            if (uri != null && files.isNotEmpty()) {
+                vm.downloadBatch(files, uri, name)
+            }
+            pendingZipFiles = emptyList()
+            pendingZipName = ""
+        }
+    val batchTreeDownload =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocumentTree()
+        ) { uri ->
+            val files = pendingTreeFiles
+            if (uri != null && files.isNotEmpty()) {
+                vm.downloadToTree(files, uri)
+            }
+            pendingTreeFiles = emptyList()
         }
     LaunchedEffect(vm.message) {
         vm.message?.let {
@@ -204,7 +241,8 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
                 val folders = vm.repository.folders(destination!!.id)
                 moveFolders =
                     if (dialog == DriveDialog.MOVE) {
-                        folders.filter { it.id != selected?.id }
+                        val excluded = actionTargets.mapTo(HashSet()) { it.id }
+                        folders.filter { it.id !in excluded }
                     } else {
                         folders
                     }
@@ -228,9 +266,14 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
             web = null
         }
     }
-    BackHandler(webAddress != null || (vm.loggedIn && tab == 0 && vm.folders.size > 1)) {
+    BackHandler(
+        webAddress != null ||
+            (vm.loggedIn && tab == 0 && (vm.selection.active || vm.folders.size > 1))
+    ) {
         if (webAddress != null) {
             closeWeb()
+        } else if (vm.selection.active) {
+            vm.selection.clear()
         } else {
             vm.back()
         }
@@ -309,6 +352,7 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
         total = vm.total,
         loading = vm.loading,
         loadingMore = vm.loadingMore,
+        selectedIds = vm.selection.selectedIds,
     )
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -319,6 +363,42 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
                     color = topBarColor,
                     onBack = { vm.back() },
                     onSort = vm::sort,
+                    onClearSelection = vm.selection::clear,
+                    onToggleSelectAll = { vm.selection.toggleSelectAll(vm.files) },
+                    onDownloadSelected = {
+                        val targets = vm.selection.selectedFiles(vm.files)
+                        if (targets.isEmpty()) return@FileBrowserTopBar
+                        if (targets.size == 1 && !targets.first().folder) {
+                            val f = targets.first()
+                            pendingDownload = f
+                            download.launch(f.name)
+                        } else {
+                            actionTargets = targets
+                            dialog = DriveDialog.BATCH_DOWNLOAD
+                        }
+                    },
+                    onMoveSelected = {
+                        val targets = vm.selection.selectedFiles(vm.files)
+                        val root = vm.repository.session?.root ?: return@FileBrowserTopBar
+                        if (targets.isEmpty()) return@FileBrowserTopBar
+                        actionTargets = targets
+                        destination = Folder(root)
+                        movePath = listOf(destination!!)
+                        dialog = DriveDialog.MOVE
+                    },
+                    onShareSelected = {
+                        val targets = vm.selection.selectedFiles(vm.files)
+                        if (targets.isEmpty()) return@FileBrowserTopBar
+                        actionTargets = targets
+                        dialog = DriveDialog.SHARE
+                    },
+                    onDeleteSelected = {
+                        val targets = vm.selection.selectedFiles(vm.files)
+                        if (targets.isEmpty()) return@FileBrowserTopBar
+                        actionTargets = targets
+                        dialog = DriveDialog.DELETE
+                    },
+                    working = vm.working,
                 )
             } else {
                 DriveTopBar(
@@ -361,7 +441,7 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
             }
         },
         floatingActionButton = {
-            if (vm.loggedIn && tab == 0)
+            if (vm.loggedIn && tab == 0 && !vm.selection.active)
                 ExtendedFloatingActionButton(
                     onClick = { dialog = DriveDialog.ADD },
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -414,6 +494,8 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
                             selected = file
                             dialog = DriveDialog.ACTIONS
                         },
+                        onToggleSelect = { file -> vm.selection.toggle(file.id) },
+                        onLongSelect = { file -> vm.selection.toggle(file.id) },
                     )
             }
         }
@@ -468,6 +550,17 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
                             vm.openContainingFolder(result)
                         }
                     }
+                    if (!vm.search.active) {
+                        SheetAction(
+                            stringResource(R.string.multi_select),
+                            onClick = {
+                                dismiss()
+                                vm.selection.select(file.id)
+                            },
+                            enabled = !vm.working,
+                            icon = R.drawable.ic_checklist,
+                        )
+                    }
                     if (!file.folder) {
                         SheetAction(
                             stringResource(R.string.download_file),
@@ -492,6 +585,7 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
                     SheetAction(
                         stringResource(R.string.move_action),
                         onClick = {
+                            actionTargets = listOf(file)
                             destination = Folder(vm.repository.session!!.root)
                             movePath = listOf(destination!!)
                             dialog = DriveDialog.MOVE
@@ -516,13 +610,19 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
                     )
                     SheetAction(
                         stringResource(R.string.create_share),
-                        onClick = { dialog = DriveDialog.SHARE },
+                        onClick = {
+                            actionTargets = listOf(file)
+                            dialog = DriveDialog.SHARE
+                        },
                         enabled = !vm.working,
                         icon = R.drawable.ic_share,
                     )
                     SheetAction(
                         stringResource(R.string.delete),
-                        onClick = { dialog = DriveDialog.DELETE },
+                        onClick = {
+                            actionTargets = listOf(file)
+                            dialog = DriveDialog.DELETE
+                        },
                         enabled = !vm.working,
                         icon = R.drawable.ic_delete_outline,
                         destructive = true,
@@ -573,13 +673,29 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
             AlertDialog(
                 onDismissRequest = { dismiss() },
                 title = { Text(stringResource(R.string.delete_title)) },
-                text = { Text(stringResource(R.string.delete_message, selected?.name.orEmpty())) },
+                text = {
+                    Text(
+                        if (actionTargets.size > 1) {
+                            pluralStringResource(
+                                R.plurals.delete_batch_message,
+                                actionTargets.size,
+                                actionTargets.size,
+                            )
+                        } else {
+                            stringResource(
+                                R.string.delete_message,
+                                actionTargets.firstOrNull()?.name.orEmpty(),
+                            )
+                        }
+                    )
+                },
                 confirmButton = {
                     TextButton(
+                        enabled = actionTargets.isNotEmpty() && !vm.working,
                         onClick = {
-                            val f = selected!!
+                            val targets = actionTargets
                             dismiss()
-                            vm.operation(uiText(R.string.deleted)) { vm.repository.delete(f) }
+                            vm.operation(uiText(R.string.deleted)) { vm.repository.delete(targets) }
                         }
                     ) {
                         Text(
@@ -604,7 +720,10 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
                 loading = moveLoading,
                 folders = moveFolders,
                 confirmLabel = stringResource(R.string.move_here),
-                confirmEnabled = !moveLoading && !vm.working && destination?.id != vm.parent,
+                confirmEnabled = !moveLoading &&
+                    !vm.working &&
+                    actionTargets.isNotEmpty() &&
+                    destination?.id != vm.parent,
                 onBack = {
                     movePath = movePath.dropLast(1)
                     destination = movePath.last()
@@ -614,10 +733,10 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
                     movePath = movePath + destination!!
                 },
                 onConfirm = {
-                    val f = selected!!
+                    val targets = actionTargets
                     val dest = destination!!.id
                     dismiss()
-                    vm.operation(uiText(R.string.moved)) { vm.repository.move(f, dest) }
+                    vm.operation(uiText(R.string.moved)) { vm.repository.move(targets, dest) }
                 },
                 onDismiss = ::dismiss,
             )
@@ -679,11 +798,11 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = !vm.working,
+                        enabled = actionTargets.isNotEmpty() && !vm.working,
                         onClick = {
-                            val f = selected!!
+                            val targets = actionTargets
                             dismiss()
-                            vm.share(f, protectedShare) { text ->
+                            vm.share(targets, protectedShare) { text ->
                                 context.startActivity(
                                     Intent.createChooser(
                                         Intent(Intent.ACTION_SEND)
@@ -704,6 +823,32 @@ fun DriveApp(vm: DriveViewModel = viewModel()) {
                     }
                 },
             )
+
+        DriveDialog.BATCH_DOWNLOAD -> {
+            val targets = actionTargets
+            val folderCount = targets.count { it.folder }
+            val regularCount = targets.size - folderCount
+            BatchDownloadDialog(
+                regularFileCount = regularCount,
+                folderCount = folderCount,
+                enabled = !vm.working && targets.isNotEmpty(),
+                onDownloadZip = {
+                    dismiss()
+                    val zipName = "yunyu_${System.currentTimeMillis()}.zip"
+                    vm.checkBatchDownloadable(targets) {
+                        pendingZipFiles = targets
+                        pendingZipName = zipName
+                        batchZipDownload.launch(zipName)
+                    }
+                },
+                onDownloadIndividually = {
+                    dismiss()
+                    pendingTreeFiles = targets
+                    batchTreeDownload.launch(null)
+                },
+                onDismiss = ::dismiss,
+            )
+        }
 
         DriveDialog.LOGOUT ->
             AlertDialog(
@@ -784,4 +929,97 @@ internal fun FolderPickerDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
+}
+
+@Composable
+internal fun BatchDownloadDialog(
+    regularFileCount: Int,
+    folderCount: Int,
+    enabled: Boolean,
+    onDownloadZip: () -> Unit,
+    onDownloadIndividually: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val individualEnabled = enabled && regularFileCount > 0
+    val individualSubtitle = when {
+        regularFileCount == 0 -> stringResource(R.string.batch_download_individual_no_files)
+        folderCount > 0 -> pluralStringResource(
+            R.plurals.batch_download_individual_skip_folders,
+            folderCount,
+            folderCount,
+        )
+        else -> stringResource(R.string.batch_download_individual_detail)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.batch_download_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BatchDownloadOption(
+                    icon = R.drawable.ic_inventory_2,
+                    title = stringResource(R.string.batch_download_zip),
+                    subtitle = stringResource(R.string.batch_download_zip_detail),
+                    enabled = enabled,
+                    onClick = onDownloadZip,
+                )
+                BatchDownloadOption(
+                    icon = R.drawable.ic_folder_open,
+                    title = stringResource(R.string.batch_download_individual),
+                    subtitle = individualSubtitle,
+                    enabled = individualEnabled,
+                    onClick = onDownloadIndividually,
+                )
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun BatchDownloadOption(
+    @DrawableRes icon: Int,
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.large,
+        color = if (enabled) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        contentColor = if (enabled) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(ImageVector.vectorResource(icon), null)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (enabled) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                    },
+                )
+            }
+        }
+    }
 }

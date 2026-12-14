@@ -5,7 +5,9 @@ package cn.edu.szpu.istudy.pan.android
 import android.text.format.DateFormat
 import android.text.format.Formatter
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
@@ -49,10 +52,15 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +75,7 @@ fun TooltipIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tonal: Boolean = false,
+    enabled: Boolean = true,
 ) {
     TooltipBox(
         modifier = modifier,
@@ -78,9 +87,9 @@ fun TooltipIconButton(
             Icon(ImageVector.vectorResource(icon), contentDescription = label)
         }
         if (tonal) {
-            FilledTonalIconButton(onClick = onClick, content = content)
+            FilledTonalIconButton(onClick = onClick, enabled = enabled, content = content)
         } else {
-            IconButton(onClick = onClick, content = content)
+            IconButton(onClick = onClick, enabled = enabled, content = content)
         }
     }
 }
@@ -232,6 +241,7 @@ fun EmptyState(@DrawableRes icon: Int, title: String, subtitle: String) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FileRow(
     f: CloudFile,
@@ -240,12 +250,37 @@ fun FileRow(
     modifier: Modifier = Modifier,
     index: Int = 0,
     count: Int = 1,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
+    val shape = groupedShape(index, count)
+    val haptics = LocalHapticFeedback.current
+    val containerColor = if (selectionMode && selected) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
     Surface(
-        onClick = onOpen,
-        modifier = modifier.fillMaxWidth(),
-        shape = groupedShape(index, count),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .semantics {
+                if (selectionMode) {
+                    this.selected = selected
+                }
+            }
+            .combinedClickable(
+                onClick = onOpen,
+                onLongClick = onLongClick?.let { action ->
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        action()
+                    }
+                },
+            ),
+        shape = shape,
+        color = containerColor,
     ) {
         Row(
             Modifier
@@ -279,12 +314,20 @@ fun FileRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TooltipIconButton(
-                label = stringResource(R.string.file_more, f.name),
-                icon = R.drawable.ic_more_horiz,
-                onClick = onMore,
-                tonal = true,
-            )
+            if (selectionMode) {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = null,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+            } else {
+                TooltipIconButton(
+                    label = stringResource(R.string.file_more, f.name),
+                    icon = R.drawable.ic_more_horiz,
+                    onClick = onMore,
+                    tonal = true,
+                )
+            }
         }
     }
 }

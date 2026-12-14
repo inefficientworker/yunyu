@@ -140,4 +140,38 @@
         <item quantity="one">Added %1$d file to upload queue</item>
         <item quantity="other">Added %1$d files to upload queue</item>
     </plurals>
+    <plurals name="selected_file_count">
+        <item quantity="one">%1$d file selected</item>
+        <item quantity="other">%1$d files selected</item>
+    </plurals>
+    <string name="multi_select">Select</string>
+    <string name="exit_selection">Clear selection</string>
+    <string name="select_all">Select all</string>
+    <string name="deselect_all">Deselect all</string>
+    <string name="more_actions">More actions</string>
+    <string name="batch_download_title">Choose download method</string>
+    <string name="batch_download_zip">Download as ZIP</string>
+    <string name="batch_download_zip_detail">Package selected items into a single archive</string>
+    <string name="batch_download_individual">Download individually to folder</string>
+    <string name="batch_download_individual_detail">Pick a local folder and save each file separately</string>
+    <plurals name="batch_download_individual_skip_folders">
+        <item quantity="one">Pick a local folder and save files separately (skips %1$d folder)</item>
+        <item quantity="other">Pick a local folder and save files separately (skips %1$d folders)</item>
+    </plurals>
+    <string name="batch_download_individual_no_files">Only folders are selected; use ZIP download instead</string>
+    <string name="batch_download_zip_queued">Added ZIP download to transfer queue</string>
+    <plurals name="batch_download_queued">
+        <item quantity="one">Added %1$d file to download queue</item>
+        <item quantity="other">Added %1$d files to download queue</item>
+    </plurals>
+    <plurals name="batch_download_queued_skipped_folders">
+        <item quantity="one">Added %1$d file to download queue (skipped %2$d folders)</item>
+        <item quantity="other">Added %1$d files to download queue (skipped %2$d folders)</item>
+    </plurals>
+    <plurals name="delete_batch_message">
+        <item quantity="one">Move %1$d selected item to the server recycle bin.</item>
+        <item quantity="other">Move %1$d selected items to the server recycle bin.</item>
+    </plurals>
+    <string name="error_download_folder_subfolders">Folder “%1$s” contains subfolders and cannot be downloaded as ZIP</string>
+    <string name="error_download_batch">Could not start batch download. Please try again.</string>
 </resources>

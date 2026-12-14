@@ -136,4 +136,33 @@
     <plurals name="share_upload_queued">
         <item quantity="other">已將 %1$d 個檔案加入上傳佇列</item>
     </plurals>
+    <plurals name="selected_file_count">
+        <item quantity="other">已選擇 %1$d 個檔案</item>
+    </plurals>
+    <string name="multi_select">多選</string>
+    <string name="exit_selection">退出多選</string>
+    <string name="select_all">全選</string>
+    <string name="deselect_all">取消全選</string>
+    <string name="more_actions">更多操作</string>
+    <string name="batch_download_title">選擇下載方式</string>
+    <string name="batch_download_zip">打包下載（ZIP）</string>
+    <string name="batch_download_zip_detail">將所選內容打包為一個壓縮檔儲存</string>
+    <string name="batch_download_individual">逐一下載至資料夾</string>
+    <string name="batch_download_individual_detail">選擇一個本機資料夾，分別下載原始檔案</string>
+    <plurals name="batch_download_individual_skip_folders">
+        <item quantity="other">選擇一個本機資料夾，分別下載原始檔案（將略過 %1$d 個資料夾）</item>
+    </plurals>
+    <string name="batch_download_individual_no_files">所選項目均為資料夾，僅支援打包下載</string>
+    <string name="batch_download_zip_queued">已將打包下載加入傳輸佇列</string>
+    <plurals name="batch_download_queued">
+        <item quantity="other">已將 %1$d 個檔案加入下載佇列</item>
+    </plurals>
+    <plurals name="batch_download_queued_skipped_folders">
+        <item quantity="other">已將 %1$d 個檔案加入下載佇列（已略過 %2$d 個資料夾）</item>
+    </plurals>
+    <plurals name="delete_batch_message">
+        <item quantity="other">將選取的 %1$d 個檔案移至伺服器回收筒。</item>
+    </plurals>
+    <string name="error_download_folder_subfolders">資料夾「%1$s」包含子資料夾，暫不支援打包下載</string>
+    <string name="error_download_batch">無法建立批次下載工作，請重試</string>
 </resources>

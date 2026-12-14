@@ -9,10 +9,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -336,5 +338,102 @@ class DriveTest {
         assertEquals("失敗：無法上傳空檔案", pending.resolve(localized("zh-TW")))
         val filename = UiText.Literal("我的 file.pdf")
         assertEquals("我的 file.pdf", filename.resolve(localized("en")))
+    }
+
+    @Test
+    fun multiSelectTopBarDisplaysCountAndDispatchesActions() {
+        val files = listOf(
+            CloudFile("1", "", "", "a.pdf", false, 100, 0, false, ""),
+            CloudFile("2", "", "", "b.pdf", false, 200, 0, false, ""),
+        )
+        val selection = FileSelection()
+        var downloaded = false
+        var moved = false
+        var shared = false
+        var deleted = false
+        compose.setContent {
+            PanTheme {
+                val state = FileBrowserState(
+                    files = files,
+                    total = files.size,
+                    selectedIds = selection.selectedIds,
+                )
+                Column {
+                    FileBrowserTopBar(
+                        state = state,
+                        color = MaterialTheme.colorScheme.surface,
+                        onBack = {},
+                        onSort = {},
+                        onClearSelection = selection::clear,
+                        onToggleSelectAll = { selection.toggleSelectAll(files) },
+                        onDownloadSelected = { downloaded = true },
+                        onMoveSelected = { moved = true },
+                        onShareSelected = { shared = true },
+                        onDeleteSelected = { deleted = true },
+                    )
+                    FileBrowser(
+                        state = state,
+                        onRefresh = {},
+                        onFilter = {},
+                        onLoadMore = {},
+                        onOpen = {},
+                        onMore = {},
+                        onToggleSelect = { selection.toggle(it.id) },
+                        onLongSelect = { selection.toggle(it.id) },
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("a.pdf").performTouchInput { longClick() }
+        compose.onNodeWithText(
+            context.resources.getQuantityString(R.plurals.selected_file_count, 1, 1)
+        ).assertExists()
+
+        compose.onNodeWithContentDescription(context.getString(R.string.select_all)).performClick()
+        compose.onNodeWithText(
+            context.resources.getQuantityString(R.plurals.selected_file_count, 2, 2)
+        ).assertExists()
+
+        compose.onNodeWithContentDescription(context.getString(R.string.download_file)).performClick()
+        assertTrue(downloaded)
+
+        compose.onNodeWithContentDescription(context.getString(R.string.more_actions)).performClick()
+        compose.onNodeWithText(context.getString(R.string.move_action)).performClick()
+        assertTrue(moved)
+
+        compose.onNodeWithContentDescription(context.getString(R.string.more_actions)).performClick()
+        compose.onNodeWithText(context.getString(R.string.create_share)).performClick()
+        assertTrue(shared)
+
+        compose.onNodeWithContentDescription(context.getString(R.string.more_actions)).performClick()
+        compose.onNodeWithText(context.getString(R.string.delete)).performClick()
+        assertTrue(deleted)
+
+        compose.onNodeWithContentDescription(context.getString(R.string.exit_selection)).performClick()
+        assertFalse(selection.active)
+    }
+
+    @Test
+    fun batchDownloadDialogDisablesIndividualOptionWhenOnlyFoldersSelected() {
+        var zipClicked = false
+        compose.setContent {
+            PanTheme {
+                BatchDownloadDialog(
+                    regularFileCount = 0,
+                    folderCount = 2,
+                    enabled = true,
+                    onDownloadZip = { zipClicked = true },
+                    onDownloadIndividually = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        compose.onNodeWithText(context.getString(R.string.batch_download_individual))
+            .assertIsNotEnabled()
+        compose.onNodeWithText(context.getString(R.string.batch_download_zip))
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(zipClicked)
     }
 }

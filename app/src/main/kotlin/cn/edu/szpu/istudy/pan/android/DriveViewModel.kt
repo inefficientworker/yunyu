@@ -38,6 +38,7 @@ class DriveViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     val listing = FileListing(viewModelScope, ::failure)
+    val selection = FileSelection()
     val search = FileSearch(viewModelScope, ::failure) { query, page ->
         repository.list(parent, query, filter, page, sort)
     }
@@ -139,6 +140,7 @@ class DriveViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun clearSession() {
         driveOperation?.cancel()
+        selection.clear()
         listing.clear()
         search.close()
         repository.clear()
@@ -169,6 +171,7 @@ class DriveViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun open(f: CloudFile) {
+        selection.clear()
         folders = folders + Folder(f.id, f.name)
         search.close()
         refresh()
@@ -176,6 +179,7 @@ class DriveViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openContainingFolder(file: CloudFile) {
         val destination = file.parentFolder ?: return
+        selection.clear()
         val knownIndex = folders.indexOfFirst {
             it.id == destination.id
         }
@@ -193,6 +197,7 @@ class DriveViewModel(app: Application) : AndroidViewModel(app) {
 
     fun back() {
         if (folders.size > 1) {
+            selection.clear()
             folders = folders.dropLast(1)
             search.close()
             refresh()
@@ -200,12 +205,14 @@ class DriveViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun category(value: String) {
+        selection.clear()
         filter = value
         refresh()
     }
 
     fun sort(value: FileSort) {
         if (sort == value) return
+        selection.clear()
         sort = value
         refresh()
     }
@@ -242,6 +249,7 @@ class DriveViewModel(app: Application) : AndroidViewModel(app) {
             working = true
             try {
                 action()
+                selection.clear()
                 message = success
                 refresh()
             } catch (e: CancellationException) {
@@ -254,12 +262,38 @@ class DriveViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun share(f: CloudFile, password: Boolean, result: (String) -> Unit) {
-        if (working || !loggedIn) return
+    fun share(f: CloudFile, password: Boolean, result: (String) -> Unit) =
+        share(listOf(f), password, result)
+
+    fun share(files: List<CloudFile>, password: Boolean, result: (String) -> Unit) {
+        if (working || !loggedIn || files.isEmpty()) return
         driveOperation = viewModelScope.launch {
             working = true
             try {
-                result(repository.share(f, password))
+                val text = repository.share(files, password)
+                selection.clear()
+                result(text)
+            } catch (e: Exception) {
+                failure(e)
+            } finally {
+                working = false
+            }
+        }
+    }
+
+    fun checkBatchDownloadable(files: List<CloudFile>, onReady: () -> Unit) {
+        if (working || !loggedIn || files.isEmpty()) return
+        if (files.none { it.folder }) {
+            onReady()
+            return
+        }
+        driveOperation = viewModelScope.launch {
+            working = true
+            try {
+                repository.ensureFoldersPackable(files)
+                onReady()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 failure(e)
             } finally {
@@ -310,6 +344,40 @@ class DriveViewModel(app: Application) : AndroidViewModel(app) {
         val folder = parent
         transferQueue.add(UiText.Literal(f.name), upload = false) { progress ->
             repository.download(f, folder, uri, progress)
+        }
+    }
+
+    fun downloadBatch(files: List<CloudFile>, destination: Uri, displayName: String) {
+        if (!loggedIn || files.isEmpty()) return
+        selection.clear()
+        transferQueue.add(UiText.Literal(displayName), upload = false) { progress ->
+            repository.downloadBatch(files, destination, progress)
+        }
+        message = uiText(R.string.batch_download_zip_queued)
+    }
+
+    fun downloadToTree(files: List<CloudFile>, treeUri: Uri) {
+        if (!loggedIn) return
+        val regularFiles = files.filterNot { it.folder }
+        if (regularFiles.isEmpty()) return
+        val skippedFolders = files.size - regularFiles.size
+        val folder = parent
+        selection.clear()
+        regularFiles.forEach { file ->
+            transferQueue.add(UiText.Literal(file.name), upload = false) { progress ->
+                val targetUri = repository.createFileInTree(treeUri, file.name)
+                repository.download(file, folder, targetUri, progress)
+            }
+        }
+        message = if (skippedFolders > 0) {
+            uiPlural(
+                R.plurals.batch_download_queued_skipped_folders,
+                regularFiles.size,
+                regularFiles.size,
+                skippedFolders,
+            )
+        } else {
+            uiPlural(R.plurals.batch_download_queued, regularFiles.size, regularFiles.size)
         }
     }
 }
