@@ -7,15 +7,24 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+val releaseSigningPropertiesFile = rootProject.file("signing/keystore.properties")
 val releaseSigningProperties =
     Properties().apply {
-        val propertiesFile = rootProject.file("signing/keystore.properties")
-        if (propertiesFile.isFile) {
-            propertiesFile.inputStream().use {
+        if (releaseSigningPropertiesFile.isFile) {
+            releaseSigningPropertiesFile.inputStream().use {
                 load(it)
             }
         }
     }
+val releaseStoreFile = rootProject.file(
+    releaseSigningProperties.getProperty("storeFile", "signing/wzj-release.p12"),
+)
+val hasReleaseSigningConfig =
+    releaseSigningPropertiesFile.isFile &&
+        releaseStoreFile.isFile &&
+        !releaseSigningProperties.getProperty("storePassword").isNullOrBlank() &&
+        !releaseSigningProperties.getProperty("keyAlias").isNullOrBlank() &&
+        !releaseSigningProperties.getProperty("keyPassword").isNullOrBlank()
 
 android {
     namespace = "cn.edu.szpu.istudy.pan.android"
@@ -35,9 +44,7 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = rootProject.file(
-                releaseSigningProperties.getProperty("storeFile", "signing/wzj-release.p12"),
-            )
+            storeFile = releaseStoreFile
             storePassword = releaseSigningProperties.getProperty("storePassword")
             keyAlias = releaseSigningProperties.getProperty("keyAlias")
             keyPassword = releaseSigningProperties.getProperty("keyPassword")
@@ -48,6 +55,12 @@ android {
     buildTypes {
         configureEach {
             vcsInfo.include = false
+        }
+        debug {
+            applicationIdSuffix = ".debug"
+            if (hasReleaseSigningConfig) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         release {
             signingConfig = signingConfigs.getByName("release")
